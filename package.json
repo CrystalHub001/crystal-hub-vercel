@@ -2,7 +2,6 @@
   "name": "crystal-hub-vercel",
   "version": "1.0.0",
   "private": true,
-  "dependencies": {
-    "discord-interactions": "^4.0.0"
-  }
+  "type": "commonjs",
+  "dependencies": {}
 }
