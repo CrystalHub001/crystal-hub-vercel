@@ -1,1 +1,6 @@
 
+{
+  "rewrites": [
+    { "source": "/panel", "destination": "/api/send-panel" }
+  ]
+}
