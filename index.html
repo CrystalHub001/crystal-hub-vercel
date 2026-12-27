@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crystal Hub — Mobile Edition Panel</title>
+  <style>
+    :root {
+      --bg: #090612;
+      --card: rgba(24, 15, 44, 0.88);
+      --border: rgba(168, 85, 247, 0.35);
+      --purple: #9333ea;
+      --purple-bright: #c084fc;
+      --text: #f5f3ff;
+      --muted: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #2e1065 0%, var(--bg) 60%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .panel {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 20px 60px rgba(88, 28, 135, 0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    label { display: block; font-size: 0.85rem; margin: 12px 0 6px; color: var(--purple-bright); }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(12, 8, 22, 0.9);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    button {
+      margin-top: 18px;
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--purple), #6d28d9);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    .status { margin-top: 12px; font-size: 0.88rem; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Crystal Hub Panel</h1>
+    <div class="sub">Mobile Edition • Webhook Sender</div>
+
+    <form id="panelForm">
+      <label for="webhook">Discord Webhook URL</label>
+      <input id="webhook" type="url" required placeholder="https://discord.com/api/webhooks/..." />
+
+      <label for="scriptPreset">Script Preset</label>
+      <select id="scriptPreset">
+        <option value="main">main (Crystal Hub Main)</option>
+        <option value="kaitun">kaitun (Crystal Hub Kaitun)</option>
+      </select>
+
+      <label for="title">Embed Title</label>
+      <input id="title" type="text" value="Crystal Hub — Get Script" />
+
+      <label for="desc">Description</label>
+      <textarea id="desc">เลือกสคริปต์ที่ต้องการใช้งานผ่านปุ่มด้านล่างหรือระบบบอท</textarea>
+
+      <button type="submit">ส่ง Panel เข้า Discord</button>
+      <div class="status" id="status"></div>
+    </form>
+  </div>
+
+  <script>
+    const WORKER_BASE = "https://obfuscator.crystalhub-carzy.workers.dev/";
+    const form = document.getElementById("panelForm");
+    const statusEl = document.getElementById("status");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      statusEl.textContent = "กำลังส่ง...";
+
+      const webhook = document.getElementById("webhook").value.trim();
+      const preset = document.getElementById("scriptPreset").value;
+      const title = document.getElementById("title").value.trim();
+      const description = document.getElementById("desc").value.trim();
+
+      const payload = {
+        username: "Crystal Bot",
+        embeds: [{
+          title,
+          description: `${description}\n\n**Script:** \`${preset}\`\n**Loader:** \`loadstring(game:HttpGet("${WORKER_BASE}?script=${preset}"))()\``,
+          color: 0x9333ea
+        }]
+      };
+
+      try {
+        const res = await fetch(webhook, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        statusEl.textContent = res.ok ? "ส่ง Panel สำเร็จแล้ว" : `ส่งไม่สำเร็จ (HTTP ${res.status})`;
+      } catch (err) {
+        statusEl.textContent = "เกิดข้อผิดพลาดในการเชื่อมต่อ Webhook";
+      }
+    });
+  </script>
+</body>
+</html>
