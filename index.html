@@ -72,22 +72,39 @@
     <div id="msg"></div>
   </div>
   <script>
-    document.getElementById("f").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const msg = document.getElementById("msg");
+    const form = document.getElementById("f");
+    const submitButton = form.querySelector('button[type="submit"]');
+    const msg = document.getElementById("msg");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+
+      submitButton.disabled = true;
       msg.textContent = "กำลังส่ง...";
-      const res = await fetch("/api/send-panel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          webhookUrl: document.getElementById("webhookUrl").value.trim(),
-          title: document.getElementById("title").value.trim(),
-          description: document.getElementById("description").value.trim(),
-          bannerUrl: document.getElementById("bannerUrl").value.trim()
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      msg.textContent = res.ok ? "ส่งสำเร็จแล้ว" : "ส่งไม่สำเร็จ: " + (data.error || res.status);
+
+      try {
+        const response = await fetch("/api/send-panel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            webhookUrl: document.getElementById("webhookUrl").value.trim(),
+            title: document.getElementById("title").value.trim(),
+            description: document.getElementById("description").value.trim(),
+            bannerUrl: document.getElementById("bannerUrl").value.trim(),
+            buttonLabel: "Get Script"
+          })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+        msg.textContent = "ส่งสำเร็จแล้ว";
+      } catch (error) {
+        msg.textContent = "ส่งไม่สำเร็จ: " + (error.message || "Network error");
+      } finally {
+        submitButton.disabled = false;
+      }
     });
   </script>
 </body>
