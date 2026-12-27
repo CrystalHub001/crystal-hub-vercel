@@ -1,97 +1,111 @@
-
-const { verifyKey, InteractionType, InteractionResponseType } = require('discord-interactions');
+const crypto = require("node:crypto");
 
 const SCRIPTS = {
   main: {
-    label: 'Scripts [ Main ]',
-    description: 'สคริปต์หลัก ใช้งานทั่วไป',
-    code: process.env.SCRIPT_MAIN || 'loadstring(game:HttpGet("https://example.com/main.lua"))()',
+    name: "Crystal Hub Main",
+    url: "https://obfuscator.crystalhub-carzy.workers.dev/?script=main"
   },
   kaitun: {
-    label: 'Scripts [ KAITUN ]',
-    description: 'สคริปต์ฟาร์มอัตโนมัติ',
-    code: process.env.SCRIPT_KAITUN || 'loadstring(game:HttpGet("https://example.com/kaitun.lua"))()',
-  },
+    name: "Crystal Hub Kaitun",
+    url: "https://obfuscator.crystalhub-carzy.workers.dev/?script=kaitun"
+  }
 };
 
-function getRawBody(req) {
+function readRawBody(req) {
   return new Promise((resolve, reject) => {
-    let data = '';
-    req.on('data', (chunk) => { data += chunk; });
-    req.on('end', () => resolve(data));
-    req.on('error', reject);
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
   });
 }
 
+function verifyDiscordSignature(rawBody, signatureHex, timestamp, publicKeyHex) {
+  if (!signatureHex || !timestamp || !publicKeyHex) return false;
+  try {
+    const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
+    const keyDer = Buffer.concat([spkiPrefix, Buffer.from(publicKeyHex, "hex")]);
+    const key = crypto.createPublicKey({ key: keyDer, format: "der", type: "spki" });
+    const message = Buffer.concat([Buffer.from(timestamp, "utf8"), rawBody]);
+    return crypto.verify(null, message, key, Buffer.from(signatureHex, "hex"));
+  } catch {
+    return false;
+  }
+}
+
 module.exports = async (req, res) => {
-  if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
-
-  const signature = req.headers['x-signature-ed25519'];
-  const timestamp = req.headers['x-signature-timestamp'];
-  const rawBody = await getRawBody(req);
-
-  const isValid = verifyKey(
-    rawBody,
-    signature,
-    timestamp,
-    process.env.DISCORD_PUBLIC_KEY
-  );
-  if (!isValid) return res.status(401).send('Invalid request signature');
-
-  const interaction = JSON.parse(rawBody);
-
-  // Discord PING verification
-  if (interaction.type === InteractionType.PING) {
-    return res.status(200).json({ type: InteractionResponseType.PONG });
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method Not Allowed" });
   }
 
-  // กดปุ่ม Get Script -> เปิด Select Menu แบบ Ephemeral (flags: 64)
-  if (
-    interaction.type === InteractionType.MESSAGE_COMPONENT &&
-    interaction.data.custom_id === 'btn_get_script'
-  ) {
-    const options = Object.entries(SCRIPTS).map(([value, item]) => ({
-      label: item.label.slice(0, 100),
-      description: item.description.slice(0, 100),
-      value,
-    }));
+  const rawBody = await readRawBody(req);
+  const signature = req.headers["x-signature-ed25519"];
+  const timestamp = req.headers["x-signature-timestamp"];
+  const publicKey = process.env.DISCORD_PUBLIC_KEY;
+
+  if (!verifyDiscordSignature(rawBody, signature, timestamp, publicKey)) {
+    return res.status(401).send("invalid request signature");
+  }
+
+  let interaction;
+  try {
+    interaction = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return res.status(400).json({ error: "Invalid JSON" });
+  }
+
+  // Type 1: PING -> PONG
+  if (interaction.type === 1) {
+    return res.status(200).json({ type: 1 });
+  }
+
+  // Type 3: Message Component (Button / Select Menu)
+  if (interaction.type === 3) {
+    const customId = interaction.data?.custom_id || "";
+    const selected = interaction.data?.values?.[0] || (customId.includes("kaitun") ? "kaitun" : "main");
+    const item = SCRIPTS[selected] || SCRIPTS.main;
 
     return res.status(200).json({
-      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      type: 4,
       data: {
-        content: process.env.MENU_PROMPT || 'เลือกสคริปต์ที่ต้องการ:',
         flags: 64,
+        embeds: [
+          {
+            title: `Crystal Hub — ${item.name}`,
+            description: `\`\`\`lua\nloadstring(game:HttpGet("${item.url}"))()\n\`\`\``,
+            color: 0x9333ea
+          }
+        ]
+      }
+    });
+  }
+
+  // Type 2: Slash Command (/script)
+  if (interaction.type === 2) {
+    return res.status(200).json({
+      type: 4,
+      data: {
+        flags: 64,
+        content: "เลือกสคริปต์จาก Panel หรือกดปุ่มด้านล่างได้เลยครับ",
         components: [
           {
-            type: 1, // Action Row
+            type: 1,
             components: [
               {
-                type: 3, // String Select Menu
-                custom_id: 'select_script',
-                placeholder: process.env.MENU_PLACEHOLDER || 'Select your script',
-                options,
-              },
-            ],
-          },
-        ],
-      },
+                type: 3,
+                custom_id: "crystal_select_script",
+                placeholder: "เลือกสคริปต์ (main / kaitun)",
+                options: [
+                  { label: "Main Script", value: "main", description: "Crystal Hub Main Loader" },
+                  { label: "Kaitun Script", value: "kaitun", description: "Crystal Hub Kaitun Loader" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     });
   }
 
-  // เลือกสคริปต์ -> ส่งโค้ดแบบ Ephemeral
-  if (
-    interaction.type === InteractionType.MESSAGE_COMPONENT &&
-    interaction.data.custom_id === 'select_script'
-  ) {
-    const chosen = SCRIPTS[interaction.data.values?.[0]];
-    return res.status(200).json({
-      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        content: chosen ? chosen.code : 'ไม่พบสคริปต์ที่เลือก',
-        flags: 64,
-      },
-    });
-  }
-
-  return res.status(400).json({ error: 'Unhandled interaction' });
+  return res.status(400).json({ error: "Unsupported interaction type" });
 };
